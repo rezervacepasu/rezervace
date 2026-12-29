@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Rezervace</title>
+  <style>
+    :root { color-scheme: light; --bg:#f4f6fb; --card:#fff; --ink:#172033; --muted:#667085; --line:#e5e9f2; --accent:#315efb; --accent-soft:#edf1ff; --ok:#087443; --busy:#fff0f0; }
+    * { box-sizing:border-box }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
+    .wrap { max-width:1000px; margin:40px auto; padding:0 18px 48px; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:24px; }
+    h1 { margin:0; font-size:clamp(25px,4vw,34px); letter-spacing:-.7px }
+    .sub { color:var(--muted); margin:5px 0 0 }
+    .pill { background:#e9edff; color:#284bd0; border-radius:999px; padding:7px 12px; font-size:12px; font-weight:700; white-space:nowrap }
+    .layout { display:grid; grid-template-columns:1.35fr .85fr; gap:18px; align-items:start }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; box-shadow:0 8px 28px #17203308 }
+    .card h2 { font-size:18px; margin:0 0 16px }
+    .weekbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px }
+    .weekbar strong { font-size:14px }
+    button, input, select { font:inherit }
+    button { cursor:pointer }
+    .nav { width:38px; height:38px; border:1px solid var(--line); border-radius:11px; background:white; color:var(--ink); font-size:20px }
+    .days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:7px }
+    .day { border:1px solid var(--line); border-radius:12px; background:white; padding:10px 3px; text-align:center; color:var(--ink); min-width:0 }
+    .day span { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; font-weight:700 }
+    .day b { display:block; font-size:17px; margin-top:3px }
+    .day.active { border-color:var(--accent); background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent); color:#2449d8 }
+    .day.past { opacity:.4 }
+    .legend { display:flex; gap:15px; flex-wrap:wrap; color:var(--muted); font-size:12px; margin:17px 0 12px }
+    .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; background:#b9c3d6 }
+    .dot.free { background:#31a875 } .dot.taken { background:#e36a6a }
+    .slots { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; max-height:430px; overflow:auto; padding:2px }
+    .slot { border:1px solid var(--line); border-radius:10px; padding:9px 4px; background:white; color:var(--ink); font-weight:650 }
+    .slot:hover:not(:disabled) { border-color:var(--accent); background:var(--accent-soft) }
+    .slot.selected { background:var(--accent); border-color:var(--accent); color:white }
+    .slot:disabled { background:#f6f7f9; color:#a0a7b4; text-decoration:line-through; cursor:not-allowed }
+    .empty { color:var(--muted); text-align:center; padding:25px 8px; grid-column:1/-1 }
+    label { display:block; font-size:13px; font-weight:700; margin:13px 0 6px }
+    input, select { width:100%; border:1px solid #dce1eb; border-radius:10px; padding:11px 12px; background:white; color:var(--ink); outline:none }
+    input:focus,select:focus { border-color:var(--accent); box-shadow:0 0 0 3px #315efb18 }
+    .primary { width:100%; border:0; background:var(--accent); color:white; border-radius:11px; padding:12px; font-weight:750; margin-top:18px }
+    .primary:disabled { opacity:.45; cursor:not-allowed }
+    .summary { background:#f7f8fc; border:1px solid var(--line); padding:12px; border-radius:11px; margin-top:14px; font-size:13px; color:#475467 }
+    .summary strong { color:var(--ink) }
+    .message { min-height:20px; margin:10px 0 0; font-size:13px; color:var(--ok) }
+    .list { margin-top:18px }
+    .booking { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 0; border-top:1px solid var(--line); font-size:13px }
+    .booking small { display:block; color:var(--muted) }
+    .remove { border:1px solid #f0caca; background:white; color:#b42318; border-radius:8px; padding:6px 9px; font-size:12px }
+    .notice { margin-top:18px; padding:12px 14px; background:#fff8e8; border:1px solid #f2dfad; color:#795b13; border-radius:12px; font-size:12px }
+    footer { text-align:center; color:var(--muted); font-size:12px; margin-top:20px }
+    @media(max-width:760px) { .layout { grid-template-columns:1fr } .wrap { margin:22px auto } .slots { grid-template-columns:repeat(3,minmax(0,1fr)); max-height:360px } }
+    @media(max-width:390px) { .days { gap:4px } .day { padding:8px 1px } .day span { font-size:9px } .slots { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div><h1>Rezervace termínu</h1><p class="sub">Vyber si den, čas a délku rezervace.</p></div>
+      <span class="pill">ONLINE REZERVACE</span>
+    </header>
+
+    <div class="layout">
+      <section class="card">
+        <h2>1. Vyber den</h2>
+        <div class="weekbar">
+          <button class="nav" id="prev" aria-label="Předchozí týden">‹</button>
+          <strong id="weekLabel"></strong>
+          <button class="nav" id="next" aria-label="Další týden">›</button>
+        </div>
+        <div class="days" id="days"></div>
+        <div class="legend"><span><i class="dot free"></i>Volno</span><span><i class="dot taken"></i>Obsazeno</span></div>
+        <h2>2. Vyber čas</h2>
+        <div class="slots" id="slots"></div>
+      </section>
+
+      <section class="card">
+        <h2>3. Dokonči rezervaci</h2>
+        <label for="duration">Délka rezervace</label>
+        <select id="duration"><option value="1">1 hodina</option><option value="2">2 hodiny</option></select>
+        <div class="summary" id="summary">Nejdřív vyber den a volný čas.</div>
+        <form id="form">
+          <label for="name">Jméno a příjmení</label>
+          <input id="name" name="name" autocomplete="name" required maxlength="80" placeholder="Např. Jan Novák">
+          <label for="contact">E-mail nebo telefon</label>
+          <input id="contact" name="contact" required maxlength="120" placeholder="Kontakt pro potvrzení">
+          <button class="primary" id="submit" type="submit" disabled>Vytvořit rezervaci</button>
+          <p class="message" id="message" role="status"></p>
+        </form>
+        <div class="list">
+          <h2>Moje rezervace v tomto prohlížeči</h2>
+          <div id="bookingList"></div>
+        </div>
+      </section>
+    </div>
+    <div class="notice"><strong>Testovací verze:</strong> rezervace se ukládají pouze v tomto prohlížeči. Ostatní návštěvníci je neuvidí. Před veřejným spuštěním je potřeba připojit sdílenou databázi (např. Supabase), aby se termíny správně blokovaly všem.</div>
+    <footer>Rezervační systém · Časy jsou nabízené po 30 minutách.</footer>
+  </main>
+
+<script>
+(() => {
+  const DAYS = ['Po','Út','St','Čt','Pá','So','Ne'];
+  const KEY = 'rezervace-demo-v1';
+  const $ = id => document.getElementById(id);
+  const dateOnly = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+  const mondayOf = d => { const x=dateOnly(d); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x; };
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const fmtDate = d => d.toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric',year:'numeric'});
+  const fmtTime = mins => `${String(Math.floor(mins/60)).padStart(2,'0')}:${String(mins%60).padStart(2,'0')}`;
+  const fromTime = t => { const [h,m]=t.split(':').map(Number); return h*60+m; };
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
+  let bookings = read();
+  let week = mondayOf(new Date());
+  let selectedDate = iso(new Date());
+  let selectedStart = null;
+
+  function dayDate(key) { const [y,m,d]=key.split('-').map(Number); return new Date(y,m-1,d); }
+  function overlaps(a,b,c,d) { return a < d && c < b; }
+  function dayBookings(key) { return bookings.filter(b => b.date===key); }
+
+  function renderDays() {
+    $('weekLabel').textContent = `${fmtDate(week)} – ${fmtDate(addDays(week,6))}`;
+    $('days').innerHTML = '';
+    for(let i=0;i<7;i++) {
+      const d=addDays(week,i), key=iso(d), btn=document.createElement('button');
+      btn.className='day'+(key===selectedDate?' active':'')+(key<iso(new Date())?' past':'');
+      btn.innerHTML=`<span>${DAYS[i]}</span><b>${d.getDate()}</b>`;
+      btn.addEventListener('click',()=>{selectedDate=key;selectedStart=null;render();});
+      $('days').append(btn);
+    }
+  }
+
+  function renderSlots() {
+    const duration=Number($('duration').value)*60;
+    const list=$('slots'); list.innerHTML='';
+    const now=new Date();
+    for(let start=0;start+duration<=1440;start+=30) {
+      const end=start+duration, btn=document.createElement('button');
+      const past=selectedDate<iso(now) || (selectedDate===iso(now) && start<=now.getHours()*60+now.getMinutes());
+      const taken=dayBookings(selectedDate).some(b=>overlaps(start,end,fromTime(b.start),fromTime(b.end)));
+      btn.className='slot'+(selectedStart===start?' selected':'');
+      btn.textContent=fmtTime(start);
+      btn.disabled=past||taken;
+      btn.title=taken?'Tento čas už je obsazený':past?'Tento čas už uplynul':`Rezervace ${fmtTime(start)}–${fmtTime(end)}`;
+      btn.addEventListener('click',()=>{selectedStart=start;render();});
+      list.append(btn);
+    }
+    if(!list.children.length) list.innerHTML='<div class="empty">Pro tento den nejsou dostupné časy.</div>';
+  }
+
+  function renderSummary() {
+    const duration=Number($('duration').value)*60;
+    if(selectedStart===null) { $('summary').textContent='Nejdřív vyber den a volný čas.'; $('submit').disabled=true; return; }
+    $('summary').innerHTML=`Vybraný termín: <strong>${fmtDate(dayDate(selectedDate))}</strong><br>Čas: <strong>${fmtTime(selectedStart)}–${fmtTime(selectedStart+duration)}</strong><br>Délka: <strong>${duration/60} ${duration/60===1?'hodina':'hodiny'}</strong>`;
+    $('submit').disabled=false;
+  }
+
+  function renderBookings() {
+    const target=$('bookingList'); target.innerHTML='';
+    const upcoming=bookings.slice().sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+    if(!upcoming.length) { target.innerHTML='<p class="sub">Zatím tu nejsou žádné rezervace.</p>'; return; }
+    upcoming.forEach(b=>{
+      const row=document.createElement('div'); row.className='booking';
+      const info=document.createElement('div');
+      const strong=document.createElement('strong'); strong.textContent=`${fmtDate(dayDate(b.date))} · ${b.start}–${b.end}`;
+      const small=document.createElement('small'); small.textContent=`${b.name} · ${b.contact}`;
+      info.append(strong,small);
+      const del=document.createElement('button'); del.className='remove'; del.textContent='Zrušit';
+      del.addEventListener('click',()=>{bookings=bookings.filter(x=>x.id!==b.id);save();render();});
+      row.append(info,del); target.append(row);
+    });
+  }
+
+  function save() { localStorage.setItem(KEY,JSON.stringify(bookings)); }
+  function render() { renderDays(); renderSlots(); renderSummary(); renderBookings(); }
+
+  $('prev').addEventListener('click',()=>{week=addDays(week,-7);selectedDate=iso(week);selectedStart=null;render();});
+  $('next').addEventListener('click',()=>{week=addDays(week,7);selectedDate=iso(week);selectedStart=null;render();});
+  $('duration').addEventListener('change',()=>{selectedStart=null;render();});
+  $('form').addEventListener('submit',e=>{
+    e.preventDefault();
+    if(selectedStart===null) return;
+    const duration=Number($('duration').value)*60, end=selectedStart+duration;
+    const conflict=dayBookings(selectedDate).some(b=>overlaps(selectedStart,end,fromTime(b.start),fromTime(b.end)));
+    if(conflict) { $('message').textContent='Tento termín už mezitím někdo obsadil. Vyber jiný.'; selectedStart=null; render(); return; }
+    const name=$('name').value.trim(), contact=$('contact').value.trim();
+    if(!name||!contact) return;
+    bookings.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,start:fmtTime(selectedStart),end:fmtTime(end),name,contact});
+    save(); selectedStart=null; $('form').reset(); $('message').textContent='Rezervace byla uložena v tomto prohlížeči.';
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
