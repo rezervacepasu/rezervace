@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Rezervace</title>
+  <style>
+    :root{--bg:#f4f6fb;--card:#fff;--ink:#172033;--muted:#667085;--line:#e5e9f2;--accent:#315efb}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    .wrap{max-width:1000px;margin:40px auto;padding:0 18px 48px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+    h1{margin:0;font-size:clamp(25px,4vw,34px);letter-spacing:-.7px}.sub{color:var(--muted);margin:5px 0 0}
+    .pill{background:#e9edff;color:#284bd0;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;white-space:nowrap}
+    .layout{display:grid;grid-template-columns:1.35fr .85fr;gap:18px;align-items:start}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 8px 28px #17203308}
+    .card h2{font-size:18px;margin:0 0 16px}.weekbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+    .weekbar strong{font-size:14px}button,input,select{font:inherit}button{cursor:pointer}.nav{width:38px;height:38px;border:1px solid var(--line);border-radius:11px;background:white;color:var(--ink);font-size:20px}
+    .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}.day{border:1px solid var(--line);border-radius:12px;background:white;padding:10px 3px;text-align:center;color:var(--ink);min-width:0}
+    .day span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700}.day b{display:block;font-size:17px;margin-top:3px}
+    .day.active{border-color:var(--accent);background:#edf1ff;box-shadow:inset 0 0 0 1px var(--accent);color:#2449d8}
+    .legend{display:flex;gap:15px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:17px 0 12px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#b9c3d6}
+    .dot.free{background:#31a875}.dot.taken{background:#e36a6a}.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-height:430px;overflow:auto;padding:2px}
+    .slot{border:1px solid var(--line);border-radius:10px;padding:9px 4px;background:white;color:var(--ink);font-weight:650}.slot:hover:not(:disabled){border-color:var(--accent);background:#edf1ff}
+    .slot.selected{background:var(--accent);border-color:var(--accent);color:white}.slot:disabled{background:#f6f7f9;color:#a0a7b4;text-decoration:line-through;cursor:not-allowed}
+    label{display:block;font-size:13px;font-weight:700;margin:13px 0 6px}input,select{width:100%;border:1px solid #dce1eb;border-radius:10px;padding:11px 12px;background:white;color:var(--ink);outline:none}
+    input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px #315efb18}.primary{width:100%;border:0;background:var(--accent);color:white;border-radius:11px;padding:12px;font-weight:750;margin-top:18px}
+    .primary:disabled{opacity:.45;cursor:not-allowed}.summary{background:#f7f8fc;border:1px solid var(--line);padding:12px;border-radius:11px;margin-top:14px;font-size:13px;color:#475467}
+    .summary strong{color:var(--ink)}.message{min-height:20px;margin:10px 0 0;font-size:13px;color:#087443}.notice{margin-top:18px;padding:12px 14px;background:#fff8e8;border:1px solid #f2dfad;color:#795b13;border-radius:12px;font-size:12px}
+    footer{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}.empty{color:var(--muted);text-align:center;padding:25px 8px;grid-column:1/-1}
+    @media(max-width:760px){.layout{grid-template-columns:1fr}.wrap{margin:22px auto}.slots{grid-template-columns:repeat(3,minmax(0,1fr));max-height:360px}}
+    @media(max-width:390px){.days{gap:4px}.day{padding:8px 1px}.day span{font-size:9px}.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header><div><h1>Rezervace termínu</h1><p class="sub">Vyber si den, čas a délku rezervace.</p></div><span class="pill">ONLINE REZERVACE</span></header>
+  <div class="layout">
+    <section class="card">
+      <h2>1. Vyber den</h2>
+      <div class="weekbar"><button class="nav" id="prev" aria-label="Předchozí týden">‹</button><strong id="weekLabel"></strong><button class="nav" id="next" aria-label="Další týden">›</button></div>
+      <div class="days" id="days"></div>
+      <div class="legend"><span><i class="dot free"></i>Volno</span><span><i class="dot taken"></i>Obsazeno</span></div>
+      <h2>2. Vyber čas</h2><div class="slots" id="slots"><div class="empty">Načítám dostupnost…</div></div>
+    </section>
+    <section class="card">
+      <h2>3. Dokonči rezervaci</h2>
+      <label for="duration">Délka rezervace</label>
+      <select id="duration"><option value="1">1 hodina</option><option value="2">2 hodiny</option></select>
+      <div class="summary" id="summary">Nejdřív vyber den a volný čas.</div>
+      <form id="form">
+        <label for="name">Jméno a příjmení</label><input id="name" autocomplete="name" required maxlength="80" placeholder="Např. Jan Novák">
+        <label for="contact">E-mail nebo telefon</label><input id="contact" required maxlength="120" placeholder="Kontakt pro potvrzení">
+        <button class="primary" id="submit" type="submit" disabled>Vytvořit rezervaci</button>
+        <p class="message" id="message" role="status"></p>
+      </form>
+    </section>
+  </div>
+  <div class="notice" id="connection">Připojuji databázi…</div>
+  <footer>Rezervační systém · Časy jsou nabízené po 30 minutách.</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+  // DOPLŇ údaje z Supabase → Project Settings → API.
+  const SUPABASE_URL = 'VLOZ_PROJECT_URL';
+  const SUPABASE_PUBLISHABLE_KEY = 'VLOZ_PUBLISHABLE_KEY';
+
+  const DAYS=['Po','Út','St','Čt','Pá','So','Ne'];
+  const $=id=>document.getElementById(id);
+  const dateOnly=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+  const mondayOf=d=>{const x=dateOnly(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;};
+  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const fmtDate=d=>d.toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric',year:'numeric'});
+  const fmtTime=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+  const minutes=t=>{const [h,m]=String(t).slice(0,5).split(':').map(Number);return h*60+m;};
+  const dayDate=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d);};
+  const overlaps=(a,b,c,d)=>a<d&&c<b;
+
+  let db=null, bookings=[], week=mondayOf(new Date()), selectedDate=iso(new Date()), selectedStart=null, loading=false;
+
+  async function loadBookings(){
+    if(!db) return;
+    loading=true; $('connection').textContent='Načítám obsazené termíny…';
+    const {data,error}=await db.from('reservation_slots').select('reservation_date,start_time,end_time');
+    loading=false;
+    if(error){$('connection').textContent='Chyba při načítání rezervací: '+error.message;return;}
+    bookings=data||[];
+    $('connection').textContent='Databáze je připojená. Obsazené termíny se sdílí mezi návštěvníky.';
+    render();
+  }
+  function dayBookings(key){return bookings.filter(b=>b.reservation_date===key);}
+  function renderDays(){
+    $('weekLabel').textContent=`${fmtDate(week)} – ${fmtDate(addDays(week,6))}`;$('days').innerHTML='';
+    for(let i=0;i<7;i++){const d=addDays(week,i),key=iso(d),btn=document.createElement('button');btn.className='day'+(key===selectedDate?' active':'');btn.innerHTML=`<span>${DAYS[i]}</span><b>${d.getDate()}</b>`;btn.addEventListener('click',()=>{selectedDate=key;selectedStart=null;render();});$('days').append(btn);}
+  }
+  function renderSlots(){
+    const duration=Number($('duration').value)*60,list=$('slots');list.innerHTML='';
+    const now=new Date();
+    for(let start=0;start+duration<=1440;start+=30){
+      const end=start+duration,btn=document.createElement('button');
+      const past=selectedDate<iso(now)||(selectedDate===iso(now)&&start<=now.getHours()*60+now.getMinutes());
+      const taken=dayBookings(selectedDate).some(b=>overlaps(start,end,minutes(b.start_time),minutes(b.end_time)));
+      btn.className='slot'+(selectedStart===start?' selected':'');btn.textContent=fmtTime(start);btn.disabled=past||taken||loading;
+      btn.title=taken?'Tento čas už je obsazený':past?'Tento čas už uplynul':'Volný termín';
+      btn.addEventListener('click',()=>{selectedStart=start;render();});list.append(btn);
+    }
+  }
+  function renderSummary(){
+    const duration=Number($('duration').value)*60;
+    if(selectedStart===null){$('summary').textContent='Nejdřív vyber den a volný čas.';$('submit').disabled=true;return;}
+    $('summary').innerHTML=`Vybraný termín: <strong>${fmtDate(dayDate(selectedDate))}</strong><br>Čas: <strong>${fmtTime(selectedStart)}–${fmtTime(selectedStart+duration)}</strong><br>Délka: <strong>${duration/60} ${duration/60===1?'hodina':'hodiny'}</strong>`;
+    $('submit').disabled=loading;
+  }
+  function render(){renderDays();renderSlots();renderSummary();}
+  $('prev').addEventListener('click',()=>{week=addDays(week,-7);selectedDate=iso(week);selectedStart=null;render();});
+  $('next').addEventListener('click',()=>{week=addDays(week,7);selectedDate=iso(week);selectedStart=null;render();});
+  $('duration').addEventListener('change',()=>{selectedStart=null;render();});
+
+  $('form').addEventListener('submit',async e=>{
+    e.preventDefault();if(!db||selectedStart===null)return;
+    const duration=Number($('duration').value)*60,end=selectedStart+duration;
+    const name=$('name').value.trim(),contact=$('contact').value.trim();
+    if(!name||!contact)return;
+    $('submit').disabled=true;$('message').textContent='Ukládám rezervaci…';
+    const {error}=await db.from('reservations').insert({
+      customer_name:name,contact,
+      reservation_date:selectedDate,
+      start_time:fmtTime(selectedStart),
+      end_time:fmtTime(end)
+    });
+    if(error){
+      $('message').textContent=(error.code==='23P01'||error.code==='23505')
+        ?'Tento termín už mezitím někdo rezervoval. Vyber prosím jiný.'
+        :'Rezervaci se nepodařilo uložit: '+error.message;
+      selectedStart=null;await loadBookings();return;
+    }
+    $('form').reset();selectedStart=null;$('message').textContent='Rezervace byla úspěšně uložena.';
+    await loadBookings();
+  });
+
+  if(!window.supabase){$('connection').textContent='Nepodařilo se načíst knihovnu Supabase. Obnov stránku.';return;}
+  if(SUPABASE_URL==='VLOZ_PROJECT_URL'||SUPABASE_PUBLISHABLE_KEY==='VLOZ_PUBLISHABLE_KEY'){
+    $('connection').textContent='Ještě doplň Project URL a Publishable key v kódu v horní části JavaScriptu.';render();return;
+  }
+  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+  render();loadBookings();
+  setInterval(loadBookings,30000);
+})();
+</script>
+</body>
+</html>
