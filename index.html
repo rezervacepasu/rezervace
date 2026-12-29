@@ -28,11 +28,60 @@
     footer{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}.empty{color:var(--muted);text-align:center;padding:25px 8px;grid-column:1/-1}
     @media(max-width:760px){.layout{grid-template-columns:1fr}.wrap{margin:22px auto}.slots{grid-template-columns:repeat(3,minmax(0,1fr));max-height:360px}}
     @media(max-width:390px){.days{gap:4px}.day{padding:8px 1px}.day span{font-size:9px}.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    [hidden]{display:none!important}
+    .auth-wrap{max-width:460px;margin:9vh auto;padding:0 18px}
+    .auth-card{background:white;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 8px 28px #17203310}
+    .auth-card h2{margin:0 0 8px}.auth-card p{color:var(--muted);font-size:14px}
+    .auth-link{display:block;text-align:center;margin-top:16px;color:var(--accent);font-weight:650;text-decoration:none}
+    .auth-error{min-height:20px;color:#b42318;font-size:13px;margin-top:10px}
+    .top-actions{display:flex;align-items:center;gap:10px}
+    .small-btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;color:var(--ink)}
+    .modal-backdrop{position:fixed;inset:0;background:#101828b8;display:flex;align-items:center;justify-content:center;padding:18px;z-index:1000}
+    .rules-modal{width:min(560px,100%);max-height:90vh;overflow:auto;background:white;border-radius:18px;padding:24px;box-shadow:0 20px 70px #0005}
+    .rules-modal h2{margin:0 0 16px;text-align:center}
+    .rules-modal li{margin:0 0 12px}
+    .rules-agree{display:flex;align-items:flex-start;gap:10px;margin:18px 0 0;font-weight:600}
+    .rules-agree input{width:auto;margin-top:4px}
+    .rules-modal .primary{margin-top:16px}
+    @media(max-width:760px){.auth-wrap{margin:5vh auto}.rules-modal{padding:19px}}
   </style>
 </head>
 <body>
-<main class="wrap">
-  <header><div><h1>Rezervace termínu</h1><p class="sub">Vyber si den, čas a délku rezervace.</p></div><span class="pill">ONLINE REZERVACE</span></header>
+<section class="auth-wrap" id="authView" hidden>
+  <div class="auth-card">
+    <h1 style="font-size:27px">Rezervační systém</h1>
+    <p id="authIntro">Přihlaste se ke svému účtu. Účty vytváří pouze administrátor.</p>
+    <form id="loginForm">
+      <label for="loginEmail">E-mail</label><input id="loginEmail" type="email" autocomplete="username" required placeholder="Váš e-mail">
+      <label for="loginPassword">Heslo</label><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Vaše heslo">
+      <button class="primary" id="loginButton" type="submit">Přihlásit se</button>
+    </form>
+    <form id="passwordForm" hidden>
+      <label for="newPassword">Nové heslo</label><input id="newPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="Alespoň 8 znaků">
+      <label for="confirmPassword">Potvrzení hesla</label><input id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="Zadejte heslo znovu">
+      <button class="primary" type="submit">Nastavit heslo</button>
+    </form>
+    <p class="auth-error" id="authMessage" role="status"></p>
+    <a class="auth-link" href="mailto:paspoh30@gmail.com?subject=%C5%BD%C3%A1dost%20o%20p%C5%99%C3%ADstup%20do%20rezerva%C4%8Dn%C3%ADho%20syst%C3%A9mu">Nemáte účet? Požádat o přístup e-mailem</a>
+  </div>
+</section>
+
+<div class="modal-backdrop" id="rulesBackdrop" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <section class="rules-modal">
+    <h2 id="rulesTitle">Pravidla běhacího pásu</h2>
+    <ol>
+      <li><strong>Souhlasím, že nebudu kontrolovat místnost a budu zde pouze cvičit.</strong></li>
+      <li>Pokud budu chtít poslouchat hudbu, vezmu si svá sluchátka.</li>
+      <li>Na běhací pás budu chodit pouze s platnou rezervací a pokaždé ukážu platné potvrzení rezervace.</li>
+      <li>Po ukončení aktivity zkontroluji, zda jsem neudělal/a nepořádek na pásu, a případně si ho po sobě vyčistím.</li>
+    </ol>
+    <label class="rules-agree"><input type="checkbox" id="rulesAccepted"> Přečetl/a jsem si pravidla a souhlasím s nimi.</label>
+    <button class="primary" id="rulesContinue" type="button" disabled>Souhlasím a pokračovat</button>
+  </section>
+</div>
+
+<main class="wrap" id="bookingApp" hidden>
+  <header><div><h1>Rezervace termínu</h1><p class="sub">Vyber si den, čas a délku rezervace.</p></div><div class="top-actions"><span class="pill" id="signedInAs">PŘIHLÁŠENO</span><button class="small-btn" id="logoutButton" type="button">Odhlásit</button></div></header>
   <div class="layout">
     <section class="card">
       <h2>1. Vyber den</h2>
@@ -59,7 +108,7 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-(() => {
+(async () => {
   // DOPLŇ údaje z Supabase → Project Settings → API.
   const SUPABASE_URL = 'https://bulbgkggykmcwomwwfds.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_1kr-yWkrOrYWtU4aZXD0qQ_UilsGRdS';
@@ -76,10 +125,10 @@
   const dayDate=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d);};
   const overlaps=(a,b,c,d)=>a<d&&c<b;
 
-  let db=null, bookings=[], week=mondayOf(new Date()), selectedDate=iso(new Date()), selectedStart=null, loading=false;
+  let db=null, currentUser=null, bookings=[], week=mondayOf(new Date()), selectedDate=iso(new Date()), selectedStart=null, loading=false;
 
   async function loadBookings(){
-    if(!db) return;
+    if(!db || !currentUser) return;
     loading=true; $('connection').textContent='Načítám obsazené termíny…';
     const {data,error}=await db.from('reservation_slots').select('reservation_date,start_time,end_time');
     loading=false;
@@ -124,6 +173,7 @@
     $('submit').disabled=true;$('message').textContent='Ukládám rezervaci…';
     const {error}=await db.from('reservations').insert({
       customer_name:name,contact,
+      user_id:currentUser.id,
       reservation_date:selectedDate,
       start_time:fmtTime(selectedStart),
       end_time:fmtTime(end)
@@ -138,13 +188,89 @@
     await loadBookings();
   });
 
-  if(!window.supabase){$('connection').textContent='Nepodařilo se načíst knihovnu Supabase. Obnov stránku.';return;}
+  const showAuth = (message='') => {
+    $('authView').hidden=false;
+    $('bookingApp').hidden=true;
+    $('authMessage').textContent=message;
+  };
+  const showBooking = (user) => {
+    currentUser=user;
+    $('authView').hidden=true;
+    $('bookingApp').hidden=false;
+    $('signedInAs').textContent=user.email || 'PŘIHLÁŠENO';
+    $('connection').textContent='Přihlášení proběhlo. Načítám rezervace…';
+    render();
+    loadBookings();
+  };
+
+  $('rulesContinue').addEventListener('click',()=>{
+    if(!$('rulesAccepted').checked)return;
+    $('rulesBackdrop').hidden=true;
+  });
+  $('rulesAccepted').addEventListener('change',()=>{
+    $('rulesContinue').disabled=!$('rulesAccepted').checked;
+  });
+
+  $('loginForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    $('authMessage').textContent='Přihlašuji…';
+    const {data,error}=await db.auth.signInWithPassword({
+      email:$('loginEmail').value.trim(),
+      password:$('loginPassword').value
+    });
+    if(error){$('authMessage').textContent='Přihlášení se nepodařilo. Zkontrolujte e-mail a heslo.';return;}
+    showBooking(data.user);
+  });
+
+  $('passwordForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const password=$('newPassword').value;
+    if(password!==$('confirmPassword').value){$('authMessage').textContent='Hesla se neshodují.';return;}
+    if(password.length<8){$('authMessage').textContent='Heslo musí mít alespoň 8 znaků.';return;}
+    $('authMessage').textContent='Ukládám heslo…';
+    const {error}=await db.auth.updateUser({password});
+    if(error){$('authMessage').textContent='Heslo se nepodařilo nastavit: '+error.message;return;}
+    $('passwordForm').hidden=true;
+    $('loginForm').hidden=false;
+    $('authIntro').textContent='Heslo bylo nastaveno. Nyní se přihlaste.';
+    $('authMessage').textContent='Heslo bylo úspěšně nastaveno.';
+    history.replaceState(null,'',location.pathname+location.search);
+  });
+
+  $('logoutButton').addEventListener('click',async()=>{
+    await db.auth.signOut();
+    currentUser=null;
+    showAuth('Byli jste odhlášeni.');
+  });
+
+  if(!window.supabase){showAuth('Nepodařilo se načíst knihovnu Supabase. Obnovte stránku.');return;}
   if(SUPABASE_URL==='VLOZ_PROJECT_URL'||SUPABASE_PUBLISHABLE_KEY==='VLOZ_PUBLISHABLE_KEY'){
-    $('connection').textContent='Ještě doplň Project URL a Publishable key v kódu v horní části JavaScriptu.';render();return;
+    showAuth('V kódu ještě chybí údaje pro připojení k Supabase.');return;
   }
   db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
-  render();loadBookings();
-  setInterval(loadBookings,30000);
+  const inviteFlow=/type=(invite|recovery)/.test(location.hash);
+  if(inviteFlow){
+    $('loginForm').hidden=true;
+    $('passwordForm').hidden=false;
+    $('authIntro').textContent='Vítejte! Nastavte si vlastní heslo pro svůj účet.';
+  }
+  const {data:{session},error:sessionError}=await db.auth.getSession();
+  if(sessionError){showAuth('Nepodařilo se ověřit přihlášení. Obnovte stránku.');return;}
+  if(session){
+    if(inviteFlow){
+      $('authView').hidden=false;
+      $('bookingApp').hidden=true;
+    }else{
+      showBooking(session.user);
+    }
+  }else{
+    showAuth(inviteFlow?'Odkaz pro nastavení hesla není platný nebo vypršel. Požádejte administrátora o novou pozvánku.':'');
+  }
+  db.auth.onAuthStateChange((event,sessionNow)=>{
+    if(event==='SIGNED_OUT'){currentUser=null;showAuth();}
+    else if(event==='SIGNED_IN' && sessionNow && !inviteFlow){showBooking(sessionNow.user);}
+  });
+  setInterval(()=>{if(currentUser)loadBookings();},30000);
 })();
 </script>
 </body>
