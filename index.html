@@ -109,7 +109,7 @@
       <button class="primary" type="submit">Nastavit heslo</button>
     </form>
     <p class="auth-error" id="authMessage" role="status"></p>
-    <p class="auth-link">Nemáte účet? Kontaktujte administrátora: <a href="mailto:prema.hajek@gmail.com">prema.hajek@gmail.com</a></p>
+    <p class="auth-link">Nemáte účet? Kontaktujte administrátora: <a href="mailto:prema.hajek@gmail.com"></a></p>
   </div>
 </section>
 
@@ -119,7 +119,6 @@
     <ol>
       <li><strong>Souhlasím, že nebudu kontrolovat místnost a budu zde pouze cvičit.</strong></li>
       <li>Pokud budu chtít poslouchat hudbu, vezmu si svá sluchátka.</li>
-      <li>Na běhací pás budu chodit pouze s platnou rezervací a pokaždé ukážu platné potvrzení rezervace.</li>
       <li>Po ukončení aktivity zkontroluji, zda jsem neudělal/a nepořádek na pásu, a případně si ho po sobě vyčistím.</li>
     </ol>
     <label class="rules-agree"><input type="checkbox" id="rulesAccepted"> Přečetl/a jsem si pravidla a souhlasím s nimi.</label>
@@ -259,7 +258,7 @@
 
   const ADMIN_EMAIL='prema.hajek@gmail.com';
   // Zvyš toto číslo pokaždé, když upravíš text pravidel.
-  const RULES_VERSION='2';
+  const RULES_VERSION='5';
   const CHECKIN_PARAM='gym_checkin';
   let db=null, currentUser=null, bookings=[], maintenanceMode=false, developmentMode=false, week=mondayOf(new Date()), selectedDate=iso(new Date()), selectedStart=null, loading=false, cart=[];
   let qrRefreshTimer=null, activeQrSession=null, qrBusy=false;
