@@ -3,198 +3,264 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Údržba serverů</title>
+  <title>Stav systému – Údržba</title>
   <style>
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      background-color: #0f172a;
-      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #ffffff;
+      color: #111827;
+      line-height: 1.6;
       display: flex;
       justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      padding: 16px;
+      padding: 48px 20px;
       box-sizing: border-box;
     }
 
-    /* Hlavní kompaktní karta */
-    .card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 14px;
-      padding: 24px;
+    .container {
       width: 100%;
-      max-width: 440px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+      max-width: 580px;
     }
 
-    .header {
-      text-align: center;
-      margin-bottom: 18px;
-    }
-    .header h1 {
-      font-size: 1.35rem;
-      margin: 0 0 6px 0;
-    }
-    .header p {
-      font-size: 0.9rem;
-      color: #94a3b8;
-      margin: 0;
-    }
-
-    /* Info box (Důvod a čas) */
-    .info-grid {
-      background: #0f172a;
-      border-radius: 8px;
-      padding: 12px 14px;
+    /* Horní štítek */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #fef3c7;
+      color: #92400e;
       font-size: 0.85rem;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 6px;
       margin-bottom: 16px;
     }
-    .info-row {
-      display: flex;
-      justify-content: space-between;
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background-color: #d97706;
+      border-radius: 50%;
     }
-    .info-label { color: #94a3b8; }
 
-    /* Rozbalovací sekce (Detailní správa) */
-    details {
-      border-top: 1px solid #334155;
-      padding-top: 14px;
+    h1 {
+      font-size: 1.85rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px 0;
+      color: #000000;
     }
+
+    .subtitle {
+      font-size: 1rem;
+      color: #4b5563;
+      margin: 0 0 28px 0;
+    }
+
+    /* Dva sloupce: Důvod a Očekávaný návrat */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 18px 0;
+      border-top: 1px solid #e5e7eb;
+      border-bottom: 1px solid #e5e7eb;
+      margin-bottom: 28px;
+    }
+    .meta-item span {
+      display: block;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #6b7280;
+      margin-bottom: 4px;
+    }
+    .meta-item strong {
+      font-size: 0.95rem;
+      color: #111827;
+    }
+
+    /* Rozbalovací detailní správa */
+    details {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 16px 20px;
+      background: #fafafa;
+    }
+
     summary {
       list-style: none;
       cursor: pointer;
-      font-size: 0.88rem;
       font-weight: 600;
-      color: #cbd5e1;
+      font-size: 0.95rem;
+      color: #111827;
       display: flex;
       justify-content: space-between;
       align-items: center;
       user-select: none;
     }
     summary::-webkit-details-marker { display: none; }
-    summary:hover { color: #ffffff; }
-    
-    /* Otočení šipky při otevření */
+
     details[open] summary .arrow {
       transform: rotate(180deg);
     }
     .arrow {
-      transition: transform 0.2s;
+      transition: transform 0.2s ease;
       font-size: 0.8rem;
+      color: #6b7280;
     }
 
-    /* Obsah detailní správy */
-    .details-content {
-      margin-top: 14px;
+    .details-body {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid #e5e7eb;
+    }
+
+    /* Stav komponent (pouze Databáze a Komunikace) */
+    .components {
       display: flex;
       flex-direction: column;
       gap: 10px;
+      margin-bottom: 24px;
     }
-
-    /* Progress bar */
-    .progress-wrap {
-      margin-bottom: 4px;
-    }
-    .progress-text {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      color: #94a3b8;
-      margin-bottom: 5px;
-    }
-    .bar-bg {
-      background: #0f172a;
-      height: 6px;
-      border-radius: 4px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      background: #3b82f6;
-      height: 100%;
-      width: 65%; /* Zde měníte procenta */
-    }
-
-    /* Řádky jednotlivých služeb */
-    .service-row {
+    .comp-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    .comp-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
       font-size: 0.85rem;
-      background: rgba(15, 23, 42, 0.5);
-      padding: 8px 12px;
-      border-radius: 6px;
+    }
+    .dot-work { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; }
+    .dot-down { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+
+    /* Sekce s povídáním (Vysvětlení problému a postup) */
+    .story-section h3 {
+      font-size: 0.95rem;
+      margin: 0 0 8px 0;
+      color: #111827;
+    }
+    .story-section p {
+      font-size: 0.9rem;
+      color: #374151;
+      margin: 0 0 20px 0;
     }
 
-    .dot {
-      height: 8px;
-      width: 8px;
-      border-radius: 50%;
-      display: inline-block;
-      margin-right: 6px;
+    /* Časová osa postupu opravy */
+    .timeline {
+      border-left: 2px solid #d1d5db;
+      margin-left: 6px;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
-    .ok { background-color: #22c55e; }
-    .work { background-color: #f59e0b; }
-    .down { background-color: #ef4444; }
+    .timeline-item {
+      position: relative;
+    }
+    .timeline-item::before {
+      content: "";
+      position: absolute;
+      left: -23px;
+      top: 6px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #111827;
+    }
+    .timeline-time {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #6b7280;
+    }
+    .timeline-text {
+      font-size: 0.9rem;
+      color: #1f2937;
+      margin-top: 2px;
+    }
+
+    @media (max-width: 480px) {
+      .meta-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
 
-  <div class="card">
-    <!-- Hlavní hláška -->
-    <div class="header">
-      <h1>Probíhá údržba serverů</h1>
-      <p>Momentálně není možné přijímat rezervace.</p>
+  <div class="container">
+    <!-- Horní štítek -->
+    <div class="status-pill">
+      <span class="pulse-dot"></span>
+      <span>Plánovaná odstávka systému</span>
     </div>
+
+    <!-- Hlavní nadpis -->
+    <h1>Probíhá údržba serverů</h1>
+    <p class="subtitle">Momentálně není možné vytvářet nové rezervace ani upravovat stávající termíny. Vaše dosavadní rezervace jsou v bezpečí.</p>
 
     <!-- Důvod a čas -->
-    <div class="info-grid">
-      <div class="info-row">
-        <span class="info-label">Důvod:</span>
-        <span><strong>Aktualizace databáze</strong></span>
+    <div class="meta-grid">
+      <div class="meta-item">
+        <span>Důvod odstávky</span>
+        <strong>Migrace databáze a optimalizace</strong>
       </div>
-      <div class="info-row">
-        <span class="info-label">Očekávaný návrat:</span>
-        <span><strong>Dnes v 18:00</strong></span>
+      <div class="meta-item">
+        <span>Očekávaný návrat do provozu</span>
+        <strong>Dnes v 18:00</strong>
       </div>
     </div>
 
-    <!-- Detailní správa serverů (kliknutím se rozbalí) -->
-    <details>
+    <!-- Detailní správa serverů -->
+    <details open>
       <summary>
-        <span>Detailní správa serverů</span>
+        <span>Detailní správa serverů a průběh opravy</span>
         <span class="arrow">▼</span>
       </summary>
 
-      <div class="details-content">
-        <!-- Ukazatel postupu -->
-        <div class="progress-wrap">
-          <div class="progress-text">
-            <span>Průběh opravy</span>
-            <span>65 %</span>
+      <div class="details-body">
+        <!-- Stav jednotlivých částí -->
+        <div class="components">
+          <div class="comp-row">
+            <span><strong>Databáze</strong> (ukládání dat a termínů)</span>
+            <span class="comp-status" style="color: #b45309;"><span class="dot-work"></span>Probíhá údržba</span>
           </div>
-          <div class="bar-bg">
-            <div class="bar-fill"></div>
+          <div class="comp-row">
+            <span><strong>Komunikace se serverem</strong> (API)</span>
+            <span class="comp-status" style="color: #b91c1c;"><span class="dot-down"></span>Dočasně odpojeno</span>
           </div>
         </div>
 
-        <!-- Jednotlivé servery -->
-        <div class="service-row">
-          <span>Webové rozhraní</span>
-          <span><span class="dot ok"></span>Online</span>
+        <!-- Povídání o problému -->
+        <div class="story-section">
+          <h3>Co se přesně stalo a proč údržba probíhá?</h3>
+          <p>
+            Při kontrole vytížení systému jsme zaznamenali zpomalení při zapisování více rezervací ve stejný čas. Abychom předešli chybám nebo ztrátě termínů, rozhodli jsme se dočasně odpojit komunikaci se serverem a provést kompletní reorganizaci databázových tabulek.
+          </p>
+
+          <h3>Aktuální postup opravy</h3>
+          <div class="timeline">
+            <div class="timeline-item">
+              <div class="timeline-time">16:30 – Probíhá nyní</div>
+              <div class="timeline-text">Testujeme rychlost odezvy databáze a ověřujeme, že všechny uložené rezervace odpovídají původní záloze.</div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-time">15:45 – Dokončeno</div>
+              <div class="timeline-text">Úprava struktury databáze a nasazení nových bezpečnostních pravidel pro rychlejší zpracování požadavků.</div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-time">15:00 – Zahájení</div>
+              <div class="timeline-text">Pozastavení příjmu nových rezervací, odpojení API rozhraní a vytvoření kompletní zálohy všech dat.</div>
+            </div>
+          </div>
         </div>
-        <div class="service-row">
-          <span>Databáze (Supabase)</span>
-          <span><span class="dot work"></span>Údržba</span>
-        </div>
-        <div class="service-row">
-          <span>Rezervační systém</span>
-          <span><span class="dot down"></span>Pozastaveno</span>
-        </div>
+
       </div>
     </details>
   </div>
