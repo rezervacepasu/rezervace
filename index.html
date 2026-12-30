@@ -136,7 +136,7 @@
   </div>
 </div>
 
-<section class="auth-wrap" id="authView" hidden>
+<section class="auth-wrap" id="authView">
   <div class="auth-card">
     <div class="launch-notice" id="developmentNotice" role="status" aria-live="polite" hidden>
       <div class="launch-icon" aria-hidden="true">🛠️</div>
@@ -179,7 +179,7 @@
 
 <main class="wrap" id="bookingApp" hidden>
   <header><div><h1>Rezervace termínu</h1><p class="sub">Vyber si den, čas a délku rezervace.</p></div><div class="top-actions"><span class="pill" id="signedInAs">PŘIHLÁŠENO</span><button class="small-btn" id="logoutButton" type="button">Odhlásit</button></div></header>
-  <div class="notice" id="maintenanceNotice" hidden role="status"><strong>Omlouváme se, ale rezervační systém má momentálně pozastavené vytváření nových rezervací.</strong><br>Právě pracujeme na úpravách provozu. Vytváření nových rezervací je dočasně pozastaveno. <a class="inline-status-link" href="index(5).html" id="maintStatusLink">Stavová stránka →</a> Děkujeme za pochopení.</div>
+  <div class="notice" id="maintenanceNotice" hidden role="status"><strong>Omlouváme se, ale rezervační systém má momentálně technické potíže.</strong><br>Právě pracujeme na obnovení provozu. Vytváření nových rezervací je dočasně pozastaveno. <a class="inline-status-link" href="index(5).html" id="maintStatusLink">Stavová stránka →</a> Děkujeme za pochopení.</div>
   <div class="layout" id="bookingLayout">
     <section class="card">
       <h2>1. Vyber den</h2>
@@ -286,22 +286,30 @@
     if(maintenanceMode && developmentMode){
       banner.classList.add('both-modes');
       $('topAlertTitle').textContent='Momentální problém: rezervace jsou pozastavené a běží vývojový režim';
-      $('topAlertDesc').textContent='Vytváření nových rezervací je dočasně vypnuté a web je zároveň ve vývojovém režimu. Podrobnosti najdeš na stavové stránce.';
+      $('topAlertDesc').textContent='Vytváření nových rezervací je dočasně vypnuté a web je zároveň ve vývojovém režimu. Více informací najdeš na stavové stránce.';
     }else if(maintenanceMode){
       $('topAlertTitle').textContent='Momentální problém: vytváření rezervací je dočasně pozastaveno';
-      $('topAlertDesc').textContent='Rezervační systém má momentálně pozastavené nové rezervace. Stávající termíny zůstávají uložené.';
+      $('topAlertDesc').textContent='Rezervační systém má momentálně pozastavené nové rezervace. Stávající termíny zůstávají v bezpečí.';
     }else{
       banner.classList.add('dev-only');
       $('topAlertTitle').textContent='Momentální problém: stránka je ve vývojovém režimu';
-      $('topAlertDesc').textContent='Přihlašování běžných uživatelů je momentálně omezeno kvůli úpravám webu.';
+      $('topAlertDesc').textContent='Přihlašování běžných uživatelů je momentálně omezeno na administrátora.';
     }
   }
 
+  function withTimeout(promise, ms = 4000){
+    return Promise.race([
+      promise,
+      new Promise(resolve => setTimeout(() => resolve({ data: null, error: { message: 'Časový limit připojení' } }), ms))
+    ]);
+  }
+
   async function loadMaintenanceMode(){
-    const {data,error}=await db.from('site_settings').select('maintenance_mode,development_mode').eq('id',1).maybeSingle();
+    const {data,error}=await withTimeout(db.from('site_settings').select('maintenance_mode,development_mode').eq('id',1).maybeSingle(), 4000);
     if(error){$('connection').textContent='Nepodařilo se načíst stav rezervačního systému: '+error.message;return false;}
-    maintenanceMode=!!data?.maintenance_mode;
-    developmentMode=!!data?.development_mode;
+    if(!data) return true;
+    maintenanceMode=!!data.maintenance_mode;
+    developmentMode=!!data.development_mode;
     applyMaintenanceMode();
     return true;
   }
@@ -349,7 +357,7 @@
     if(!settingsLoaded)return;
     if(maintenanceMode){$('connection').textContent='Rezervace jsou dočasně pozastavené.';await loadAccountData();return;}
     loading=true; $('connection').textContent='Načítám obsazené termíny…';
-    const {data,error}=await db.from('reservation_slots').select('reservation_date,start_time,end_time');
+    const {data,error}=await withTimeout(db.from('reservation_slots').select('reservation_date,start_time,end_time'), 4000);
     loading=false;
     if(error){$('connection').textContent='Chyba při načítání rezervací: '+error.message;return;}
     bookings=data||[];
@@ -648,3 +656,17 @@
     $('loginForm').hidden=false;
     $('authIntro').textContent='Heslo bylo nastaveno. Nyní se přihlaste.';
     $('authMessage').textContent='Heslo bylo úspěšně nastaveno.';
+    history.replaceState(null,'',location.pathname+location.search);
+  });
+
+  $('logoutButton').addEventListener('click',async()=>{
+    await db.auth.signOut();
+    currentUser=null;
+    showAuth('Byli jste odhlášeni.');
+  });
+
+  const inviteFlow=/type=(invite|recovery)/.test(location.hash);
+  if(inviteFlow){
+    $('loginForm').hidden=true;
+    $('passwordForm').hidden=false;
+    $('authIntro').textContent='Vítejte! Nastavte si vlastní heslo pro svůj účet.';
