@@ -1,176 +1,203 @@
 <!DOCTYPE html>
-<html lang="cs" style="scroll-behavior: smooth;">
+<html lang="cs">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WEB JE MIMO PROVOZ!</title>
+  <title>Údržba serverů</title>
   <style>
     body {
       margin: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      background-color: #00000; /* Tmavé moderní pozadí */
+      background-color: #0f172a;
       color: #f8fafc;
-    }
-
-    /* Horní hlavní obrazovka (100% výšky displeje) */
-    .hero {
-      min-height: 100vh;
       display: flex;
-      flex-direction: column;
       justify-content: center;
       align-items: center;
-      text-align: center;
-      padding: 20px;
+      min-height: 100vh;
+      padding: 16px;
       box-sizing: border-box;
-      position: relative;
     }
 
-    .info-box {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      padding: 15px 25px;
-      border-radius: 10px;
-      margin-top: 20px;
-      max-width: 450px;
-      text-align: left;
+    /* Hlavní kompaktní karta */
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 24px;
+      width: 100%;
+      max-width: 440px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
     }
 
-    /* Tlačítko se šipkou dole na obrazovce */
-    .scroll-btn {
-      position: absolute;
-      bottom: 30px;
+    .header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .header h1 {
+      font-size: 1.35rem;
+      margin: 0 0 6px 0;
+    }
+    .header p {
+      font-size: 0.9rem;
       color: #94a3b8;
-      text-decoration: none;
-      font-size: 0.95rem;
+      margin: 0;
+    }
+
+    /* Info box (Důvod a čas) */
+    .info-grid {
+      background: #0f172a;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.85rem;
       display: flex;
       flex-direction: column;
-      align-items: center;
       gap: 6px;
-      transition: color 0.2s;
-    }
-    .scroll-btn:hover {
-      color: #ffffff;
-    }
-    .arrow {
-      font-size: 1.4rem;
-      animation: bounce 2s infinite;
-    }
-
-    @keyframes bounce {
-      0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
-      40% { transform: translateY(6px); }
-      60% { transform: translateY(3px); }
-    }
-
-    /* Spodní sekce: Detailní správa serverů */
-    .status-section {
-      max-width: 650px;
-      margin: 0 auto;
-      padding: 80px 20px;
-    }
-
-    .status-card {
-      background: #1e293b;
-      border-radius: 12px;
-      padding: 20px;
       margin-bottom: 16px;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+    }
+    .info-label { color: #94a3b8; }
+
+    /* Rozbalovací sekce (Detailní správa) */
+    details {
+      border-top: 1px solid #334155;
+      padding-top: 14px;
+    }
+    summary {
+      list-style: none;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #cbd5e1;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      user-select: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary:hover { color: #ffffff; }
+    
+    /* Otočení šipky při otevření */
+    details[open] summary .arrow {
+      transform: rotate(180deg);
+    }
+    .arrow {
+      transition: transform 0.2s;
+      font-size: 0.8rem;
     }
 
-    .badge {
-      padding: 5px 12px;
-      border-radius: 20px;
-      font-size: 0.85rem;
-      font-weight: 600;
+    /* Obsah detailní správy */
+    .details-content {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
-    .badge-ok { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
-    .badge-work { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-    .badge-down { background: rgba(239, 68, 68, 0.2); color: #f87171; }
 
-    /* Ukazatel průběhu (Progress bar) */
-    .progress-container {
-      background: #1e293b;
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 25px;
+    /* Progress bar */
+    .progress-wrap {
+      margin-bottom: 4px;
     }
-    .progress-bar-bg {
+    .progress-text {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-bottom: 5px;
+    }
+    .bar-bg {
       background: #0f172a;
-      height: 12px;
-      border-radius: 6px;
+      height: 6px;
+      border-radius: 4px;
       overflow: hidden;
-      margin-top: 10px;
     }
-    .progress-bar-fill {
+    .bar-fill {
       background: #3b82f6;
       height: 100%;
-      width: 65%; /* Zde měníte procenta dokončení */
+      width: 65%; /* Zde měníte procenta */
+    }
+
+    /* Řádky jednotlivých služeb */
+    .service-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      background: rgba(15, 23, 42, 0.5);
+      padding: 8px 12px;
       border-radius: 6px;
     }
+
+    .dot {
+      height: 8px;
+      width: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+    .ok { background-color: #22c55e; }
+    .work { background-color: #f59e0b; }
+    .down { background-color: #ef4444; }
   </style>
 </head>
 <body>
 
-  <!-- 1. HLAVNÍ OBRAZOVKA -->
-  <section class="hero">
-    <h1>Probíhá údržba serverů</h1>
-    <p style="color: #94a3b8; max-width: 450px;">Momentálně není možné přijímat nové rezervace. Děkujeme za trpělivost.</p>
-    
-    <div class="info-box">
-      <p style="margin: 0 0 8px 0;"><strong>Důvod odstávky:</strong> Aktualizace databáze a zálohování</p>
-      <p style="margin: 0;"><strong>Očekávaný návrat:</strong> Dnes v 18:00</p>
+  <div class="card">
+    <!-- Hlavní hláška -->
+    <div class="header">
+      <h1>Probíhá údržba serverů</h1>
+      <p>Momentálně není možné přijímat rezervace.</p>
     </div>
 
-    <!-- Šipka dolů -->
-    <a href="#detailni-sprava" class="scroll-btn">
-      <span>Detailní správa serverů</span>
-      <span class="arrow">↓</span>
-    </a>
-  </section>
-
-  <!-- 2. SPODNÍ SEKCE (po sjetí dolů) -->
-  <section id="detailni-sprava" class="status-section">
-    <h2>Detailní správa a stav opravy</h2>
-    
-    <!-- Celkový postup -->
-    <div class="progress-container">
-      <div style="display: flex; justify-content: space-between;">
-        <span><strong>Celkový postup opravy</strong></span>
-        <span>0 %</span>
+    <!-- Důvod a čas -->
+    <div class="info-grid">
+      <div class="info-row">
+        <span class="info-label">Důvod:</span>
+        <span><strong>Aktualizace databáze</strong></span>
       </div>
-      <div class="progress-bar-bg">
-        <div class="progress-bar-fill"></div>
+      <div class="info-row">
+        <span class="info-label">Očekávaný návrat:</span>
+        <span><strong>Dnes v 18:00</strong></span>
       </div>
     </div>
 
-    <!-- Jednotlivé části systému -->
-    <div class="status-card">
-      <div>
-        <strong>Webové rozhraní</strong>
-        <div style="font-size: 0.85rem; color: #94a3b8;">MIMO PROVOZ</div>
-      </div>
-      <span class="badge badge-down">DOČASNĚ MIMO PROVOZ</span>
-    </div>
+    <!-- Detailní správa serverů (kliknutím se rozbalí) -->
+    <details>
+      <summary>
+        <span>Detailní správa serverů</span>
+        <span class="arrow">▼</span>
+      </summary>
 
-    <div class="status-card">
-      <div>
-        <strong>Databáze </strong>
-        <div style="font-size: 0.85rem; color: #94a3b8;">Probíhá lokace problému</div>
-      </div>
-      <span class="badge badge-work">Probíhá oprava</span>
-    </div>
+      <div class="details-content">
+        <!-- Ukazatel postupu -->
+        <div class="progress-wrap">
+          <div class="progress-text">
+            <span>Průběh opravy</span>
+            <span>65 %</span>
+          </div>
+          <div class="bar-bg">
+            <div class="bar-fill"></div>
+          </div>
+        </div>
 
-    <div class="status-card">
-      <div>
-        <strong>Rezervační API</strong>
-        <div style="font-size: 0.85rem; color: #94a3b8;">Přijímání nových termínů</div>
+        <!-- Jednotlivé servery -->
+        <div class="service-row">
+          <span>Webové rozhraní</span>
+          <span><span class="dot ok"></span>Online</span>
+        </div>
+        <div class="service-row">
+          <span>Databáze (Supabase)</span>
+          <span><span class="dot work"></span>Údržba</span>
+        </div>
+        <div class="service-row">
+          <span>Rezervační systém</span>
+          <span><span class="dot down"></span>Pozastaveno</span>
+        </div>
       </div>
-      <span class="badge badge-down">MIMO PROVOZ</span>
-    </div>
-
-  </section>
+    </details>
+  </div>
 
 </body>
 </html>
