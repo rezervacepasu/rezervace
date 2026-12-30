@@ -1,0 +1,346 @@
+(async () => {
+  // DOPLŇ údaje z Supabase → Project Settings → API.
+  const SUPABASE_URL = 'https://bulbgkggykmcwomwwfds.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_1kr-yWkrOrYWtU4aZXD0qQ_UilsGRdS';
+
+  const DAYS=['Po','Út','St','Čt','Pá','So','Ne'];
+  const $=id=>document.getElementById(id);
+  const dateOnly=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+  const mondayOf=d=>{const x=dateOnly(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;};
+  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const fmtDate=d=>d.toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric',year:'numeric'});
+  const fmtTime=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+  const minutes=t=>{const [h,m]=String(t).slice(0,5).split(':').map(Number);return h*60+m;};
+  const dayDate=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d);};
+  const overlaps=(a,b,c,d)=>a<d&&c<b;
+
+  const ADMIN_EMAIL='paspoh30@gmail.com';
+  const RULES_VERSION='2';
+  const CHECKIN_PARAM='gym_checkin';
+  let db=null, currentUser=null, bookings=[], maintenanceMode=false, developmentMode=false, week=mondayOf(new Date()), selectedDate=iso(new Date()), selectedStart=null, loading=false, cart=[];
+  let qrRefreshTimer=null, activeQrSession=null, qrBusy=false;
+
+  async function loadMaintenanceMode(){
+    const {data,error}=await db.from('site_settings').select('maintenance_mode,development_mode').eq('id',1).single();
+    if(error){$('connection').textContent='Nepodařilo se načíst stav rezervačního systému: '+error.message;return false;}
+    maintenanceMode=!!data.maintenance_mode;
+    developmentMode=!!data.development_mode;
+    applyMaintenanceMode();
+    return true;
+  }
+  function applyMaintenanceMode(){
+    const admin=currentUser?.email?.toLowerCase()===ADMIN_EMAIL;
+    $('maintenanceNotice').hidden=!maintenanceMode;
+    $('bookingLayout').hidden=maintenanceMode;
+    $('maintenanceAdminStatus').textContent=maintenanceMode?'Rezervace jsou momentálně VYPNUTÉ.':'Rezervace jsou momentálně ZAPNUTÉ.';
+    $('maintenanceToggle').textContent=maintenanceMode?'Znovu zapnout rezervace':'Dočasně vypnout rezervace';
+    $('maintenanceToggle').disabled=!admin;
+    $('developmentNotice').hidden=!developmentMode;
+    $('developmentToggle').textContent=developmentMode?'Vypnout vývojový režim':'Zapnout vývojový režim';
+    $('developmentToggle').disabled=!admin;
+    $('developmentAdminMessage').textContent=developmentMode?'Vývojový režim je zapnutý. Běžní uživatelé se nepřihlásí.':'Vývojový režim je vypnutý. Přihlašování je dostupné.';
+  }
+  async function toggleDevelopmentMode(){
+    const next=!developmentMode;
+    $('developmentToggle').disabled=true;
+    $('developmentAdminMessage').textContent='Ukládám změnu…';
+    const {error}=await db.from('site_settings').update({development_mode:next}).eq('id',1);
+    if(error){
+      $('developmentAdminMessage').textContent='Změnu se nepodařilo uložit: '+error.message+' (ověř, že je v site_settings vytvořen sloupec development_mode).';
+      $('developmentToggle').disabled=false;
+      return;
+    }
+    developmentMode=next;
+    applyMaintenanceMode();
+    $('developmentAdminMessage').textContent=next?'Vývojový režim byl zapnut. Přihlášení je povoleno pouze administrátorovi.':'Vývojový režim byl vypnut.';
+    $('developmentToggle').disabled=false;
+  }
+  async function toggleMaintenance(){
+    const next=!maintenanceMode;
+    $('maintenanceToggle').disabled=true;
+    $('maintenanceAdminMessage').textContent='Ukládám změnu…';
+    const {error}=await db.from('site_settings').update({maintenance_mode:next}).eq('id',1);
+    if(error){$('maintenanceAdminMessage').textContent='Změnu se nepodařilo uložit: '+error.message;$('maintenanceToggle').disabled=false;return;}
+    maintenanceMode=next;applyMaintenanceMode();
+    $('maintenanceAdminMessage').textContent=next?'Rezervace byly vypnuty.':'Rezervace byly znovu zapnuty.';
+    $('maintenanceToggle').disabled=false;
+  }
+  async function loadBookings(){
+    if(!db || !currentUser) return;
+    const settingsLoaded=await loadMaintenanceMode();
+    if(!settingsLoaded)return;
+    if(maintenanceMode){$('connection').textContent='Rezervace jsou dočasně pozastavené.';await loadAccountData();return;}
+    loading=true; $('connection').textContent='Načítám obsazené termíny…';
+    const {data,error}=await db.from('reservation_slots').select('reservation_date,start_time,end_time');
+    loading=false;
+    if(error){$('connection').textContent='Chyba při načítání rezervací: '+error.message;return;}
+    bookings=data||[];
+    renderDays();renderSlots();await loadAccountData();
+    $('connection').textContent='Databáze je připojená.';
+  }
+  function renderDays(){
+    const container=$('days');container.innerHTML='';
+    for(let i=0;i<7;i++){
+      const d=addDays(week,i),key=iso(d),button=document.createElement('button');
+      button.type='button';button.className='day'+(key===selectedDate?' active':'');
+      button.innerHTML=`<span>${DAYS[i]}</span><b>${d.getDate()}</b>`;
+      button.addEventListener('click',()=>{selectedDate=key;selectedStart=null;renderDays();renderSlots();updateSummary();});
+      container.appendChild(button);
+    }
+    $('weekLabel').textContent=`${fmtDate(week)} – ${fmtDate(addDays(week,6))}`;
+  }
+  function renderSlots(){
+    const container=$('slots');container.innerHTML='';
+    const start=7*60,end=21*60,step=30;
+    for(let m=start;m<end;m+=step){
+      const button=document.createElement('button');
+      button.type='button';button.className='slot';button.textContent=fmtTime(m);
+      const duration=Number($('duration').value)*60;
+      const occupied=bookings.some(b=>b.reservation_date===selectedDate&&overlaps(m,m+duration,minutes(b.start_time),minutes(b.end_time)));
+      button.disabled=occupied;
+      if(occupied)button.title='Tento termín je obsazený';
+      if(selectedStart===m)button.classList.add('selected');
+      button.addEventListener('click',()=>{selectedStart=m;renderSlots();updateSummary();});
+      container.appendChild(button);
+    }
+  }
+  function updateSummary(){
+    const duration=Number($('duration').value)*60;
+    $('summary').innerHTML=selectedStart===null?'Nejdřív vyber den a volný čas.':`Vybraný termín: <strong>${fmtDate(dayDate(selectedDate))}, ${fmtTime(selectedStart)}–${fmtTime(selectedStart+duration)}</strong>`;
+    $('addToCart').disabled=selectedStart===null;
+  }
+  function renderCart(){
+    const box=$('cartList');
+    if(!cart.length){box.innerHTML='<strong>Vybrané termíny</strong><p class="sub">Zatím nemáš vybraný žádný termín.</p>';$('submit').disabled=true;return;}
+    box.innerHTML='<strong>Vybrané termíny</strong>';
+    cart.forEach((item,index)=>{
+      const row=document.createElement('div');row.className='cart-item';
+      const text=document.createElement('span');text.textContent=`${fmtDate(dayDate(item.date))}, ${fmtTime(item.start)}–${fmtTime(item.end)}`;
+      const remove=document.createElement('button');remove.type='button';remove.className='small-btn';remove.textContent='Odebrat';
+      remove.addEventListener('click',()=>{cart.splice(index,1);renderCart();});
+      row.append(text,remove);box.appendChild(row);
+    });
+    $('submit').disabled=false;
+  }
+  async function loadAccountData(){
+    if(!currentUser)return;
+    const {data:visits,error}=await db.from('visits').select('*').eq('user_id',currentUser.id).order('created_at',{ascending:false});
+    if(error){$('myVisits').textContent='Nepodařilo se načíst návštěvy.';return;}
+    const rows=visits||[];
+    const points=rows.filter(v=>v.status==='confirmed').length;
+    $('pointsTotal').textContent=`${points} bodů`;
+    $('myVisits').innerHTML='';
+    if(!rows.length){$('myVisits').innerHTML='<p class="sub">Zatím nemáš žádné návštěvy.</p>';return;}
+    rows.forEach(v=>{
+      const row=document.createElement('div');row.className='admin-row';
+      const info=document.createElement('div');
+      info.innerHTML=`<strong>${v.visit_date||'Návštěva'}</strong><small>${v.status==='confirmed'?'Potvrzená návštěva':v.status==='pending'?'Čeká na potvrzení':'Zamítnutá návštěva'}</small>`;
+      row.appendChild(info);$('myVisits').appendChild(row);
+    });
+  }
+  async function loadAdminReservations(){
+    const {data,error}=await db.from('bookings').select('*').order('booking_date',{ascending:true});
+    if(error){$('adminReservations').textContent='Nepodařilo se načíst rezervace: '+error.message;return;}
+    $('adminReservations').innerHTML='';
+    (data||[]).forEach(b=>{
+      const row=document.createElement('div');row.className='admin-row';
+      const info=document.createElement('div');
+      info.innerHTML=`<strong>${b.name||'Rezervace'}</strong><small>${b.booking_date} · ${b.time_slot} · ${b.contact||''}</small>`;
+      const button=document.createElement('button');button.type='button';button.className='small-btn';button.textContent=b.attended?'Návštěva potvrzena':'Potvrdit návštěvu';
+      button.disabled=!!b.attended;
+      button.addEventListener('click',async()=>{
+        button.disabled=true;
+        const {error:updateError}=await db.from('bookings').update({attended:true}).eq('id',b.id);
+        if(updateError){$('adminMessage').textContent='Nepodařilo se potvrdit návštěvu: '+updateError.message;button.disabled=false;return;}
+        $('adminMessage').textContent='Návštěva byla potvrzena.';
+        await loadAdminReservations();
+      });
+      row.append(info,button);$('adminReservations').appendChild(row);
+    });
+  }
+  async function loadAdminCheckins(){
+    const {data,error}=await db.from('checkin_requests').select('*').order('created_at',{ascending:false});
+    if(error){$('adminCheckins').textContent='Nepodařilo se načíst žádosti: '+error.message;return;}
+    $('adminCheckins').innerHTML='';
+    (data||[]).forEach(request=>{
+      const row=document.createElement('div');row.className='admin-row';
+      const info=document.createElement('div');
+      info.innerHTML=`<strong>${request.user_email||'Uživatel'}</strong><small>${request.status} · ${request.created_at?new Date(request.created_at).toLocaleString('cs-CZ'):''}</small>`;
+      const actions=document.createElement('div');
+      ['approved','rejected'].forEach(status=>{
+        const button=document.createElement('button');button.type='button';button.className='small-btn';button.textContent=status==='approved'?'Schválit':'Zamítnout';
+        button.addEventListener('click',async()=>{
+          button.disabled=true;
+          const {error:updateError}=await db.from('checkin_requests').update({status}).eq('id',request.id);
+          if(updateError){$('adminMessage').textContent='Chyba při změně žádosti: '+updateError.message;button.disabled=false;return;}
+          await loadAdminCheckins();
+        });
+        actions.appendChild(button);
+      });
+      row.append(info,actions);$('adminCheckins').appendChild(row);
+    });
+  }
+  async function createQrSession(){
+    const token=crypto.randomUUID();
+    const expiresAt=new Date(Date.now()+30000).toISOString();
+    const {data,error}=await db.from('qr_sessions').insert({token,expires_at:expiresAt,active:true}).select().single();
+    if(error)throw error;
+    activeQrSession=data;
+    const url=new URL(location.href);
+    url.searchParams.set(CHECKIN_PARAM,token);
+    $('gymQrCanvas').innerHTML='';
+    new QRCode($('gymQrCanvas'),{text:url.toString(),width:220,height:220});
+    $('qrStatus').textContent='QR kód je aktivní. Automaticky se obnovuje každých 30 sekund.';
+  }
+  async function stopQrSession(){
+    if(activeQrSession){
+      await db.from('qr_sessions').update({active:false}).eq('id',activeQrSession.id);
+      activeQrSession=null;
+    }
+    if(qrRefreshTimer){clearInterval(qrRefreshTimer);qrRefreshTimer=null;}
+    $('gymQrCanvas').innerHTML='<span class="sub">QR kód není spuštěný.</span>';
+    $('qrStatus').textContent='Zobrazování QR je vypnuté.';
+    $('startQrButton').disabled=false;$('stopQrButton').disabled=true;
+  }
+  async function startQrSession(){
+    if(qrBusy)return;qrBusy=true;
+    $('startQrButton').disabled=true;$('stopQrButton').disabled=false;
+    try{
+      await createQrSession();
+      if(qrRefreshTimer)clearInterval(qrRefreshTimer);
+      qrRefreshTimer=setInterval(async()=>{
+        try{await createQrSession();}catch(error){$('qrStatus').textContent='Chyba při obnově QR: '+error.message;}
+      },30000);
+    }catch(error){
+      $('qrStatus').textContent='Nepodařilo se spustit QR: '+error.message;
+      $('startQrButton').disabled=false;$('stopQrButton').disabled=true;
+    }finally{qrBusy=false;}
+  }
+  function currentQrToken(){
+    return new URLSearchParams(location.search).get(CHECKIN_PARAM)||new URLSearchParams(location.hash.replace(/^#/,'')).get(CHECKIN_PARAM);
+  }
+  async function requestCheckin(){
+    const token=currentQrToken();
+    if(!token){$('checkinMessage').textContent='QR kód nebyl nalezen. Naskenuj aktuální QR kód ve fitku.';return;}
+    $('checkinButton').disabled=true;$('checkinMessage').textContent='Ověřuji QR kód…';
+    const {data:qr,error:qrError}=await db.from('qr_sessions').select('*').eq('token',token).eq('active',true).single();
+    if(qrError||!qr||new Date(qr.expires_at)<=new Date()){
+      $('checkinMessage').textContent='Tento QR kód už není platný. Naskenuj aktuální kód.';
+      $('checkinButton').disabled=false;return;
+    }
+    const {data:existing}=await db.from('checkin_requests').select('id').eq('user_id',currentUser.id).eq('qr_session_id',qr.id).maybeSingle();
+    if(existing){$('checkinMessage').textContent='Žádost o check-in už byla odeslána.';$('checkinButton').disabled=false;return;}
+    const {error}=await db.from('checkin_requests').insert({user_id:currentUser.id,user_email:currentUser.email,qr_session_id:qr.id,status:'pending'});
+    if(error){$('checkinMessage').textContent='Žádost se nepodařilo odeslat: '+error.message;$('checkinButton').disabled=false;return;}
+    $('checkinMessage').textContent='Žádost o check-in byla odeslána. Počkej na potvrzení administrátorem.';
+    $('checkinButton').disabled=false;
+  }
+  function showAuth(message=''){
+    $('authView').hidden=false;$('bookingApp').hidden=true;
+    $('authMessage').textContent=message;
+  }
+  async function showBooking(user){
+    currentUser=user;
+    $('authView').hidden=true;$('bookingApp').hidden=false;
+    $('adminPanel').hidden=user.email?.toLowerCase()!==ADMIN_EMAIL;
+    $('checkinCard').hidden=!currentQrToken();
+    applyMaintenanceMode();
+    await loadBookings();
+    if(user.email?.toLowerCase()===ADMIN_EMAIL){
+      await loadAdminReservations();await loadAdminCheckins();
+    }
+  }
+  $('prev').addEventListener('click',()=>{week=addDays(week,-7);selectedDate=iso(week);selectedStart=null;renderDays();renderSlots();updateSummary();});
+  $('next').addEventListener('click',()=>{week=addDays(week,7);selectedDate=iso(week);selectedStart=null;renderDays();renderSlots();updateSummary();});
+  $('duration').addEventListener('change',()=>{selectedStart=null;renderSlots();updateSummary();});
+  $('addToCart').addEventListener('click',()=>{
+    if(selectedStart===null)return;
+    const duration=Number($('duration').value)*60;
+    const item={date:selectedDate,start:selectedStart,end:selectedStart+duration};
+    if(cart.some(x=>x.date===item.date&&overlaps(x.start,x.end,item.start,item.end))){$('message').textContent='Vybraný termín se překrývá s jiným termínem v seznamu.';return;}
+    cart.push(item);cart.sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
+    renderCart();$('message').textContent='Termín byl přidán do seznamu.';
+  });
+  $('form').addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!cart.length)return;
+    $('submit').disabled=true;$('message').textContent='Odesílám rezervace…';
+    const name=$('name').value.trim(),contact=$('contact').value.trim();
+    const rows=cart.map(item=>({name,contact,booking_date:item.date,time_slot:fmtTime(item.start),duration:(item.end-item.start)/60}));
+    const {error}=await db.from('bookings').insert(rows);
+    if(error){$('message').textContent='Rezervace se nepodařilo uložit: '+error.message;$('submit').disabled=false;return;}
+    cart=[];renderCart();$('message').textContent='Rezervace byly úspěšně odeslány.';
+    await loadBookings();
+  });
+  $('loginForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const email=$('loginEmail').value.trim(),password=$('loginPassword').value;
+    $('loginButton').disabled=true;$('authMessage').textContent='Přihlašuji…';
+    const {data,error}=await db.auth.signInWithPassword({email,password});
+    $('loginButton').disabled=false;
+    if(error){$('authMessage').textContent='Přihlášení se nepodařilo: '+error.message;return;}
+    if(developmentMode&&email.toLowerCase()!==ADMIN_EMAIL){
+      await db.auth.signOut();
+      $('authMessage').textContent='Je zapnutý vývojový režim. Přihlásit se může pouze administrátor.';
+      return;
+    }
+    await showBooking(data.user);
+  });
+  $('maintenanceToggle').addEventListener('click',toggleMaintenance);
+  $('developmentToggle').addEventListener('click',toggleDevelopmentMode);
+  $('startQrButton').addEventListener('click',startQrSession);
+  $('stopQrButton').addEventListener('click',stopQrSession);
+  $('checkinButton').addEventListener('click',requestCheckin);
+  $('passwordForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const password=$('newPassword').value,confirm=$('confirmPassword').value;
+    if(password.length<8){$('authMessage').textContent='Heslo musí mít alespoň 8 znaků.';return;}
+    if(password!==confirm){$('authMessage').textContent='Hesla se neshodují.';return;}
+    $('authMessage').textContent='Ukládám heslo…';
+    const {error}=await db.auth.updateUser({password});
+    if(error){$('authMessage').textContent='Heslo se nepodařilo nastavit: '+error.message;return;}
+    $('passwordForm').hidden=true;
+    $('loginForm').hidden=false;
+    $('authIntro').textContent='Heslo bylo nastaveno. Nyní se přihlaste.';
+    $('authMessage').textContent='Heslo bylo úspěšně nastaveno.';
+    history.replaceState(null,'',location.pathname+location.search);
+  });
+  $('logoutButton').addEventListener('click',async()=>{
+    await db.auth.signOut();
+    currentUser=null;
+    showAuth('Byli jste odhlášeni.');
+  });
+
+  if(!window.supabase){showAuth('Nepodařilo se načíst knihovnu Supabase. Obnovte stránku.');return;}
+  if(SUPABASE_URL==='VLOZ_PROJECT_URL'||SUPABASE_PUBLISHABLE_KEY==='VLOZ_PUBLISHABLE_KEY'){
+    showAuth('V kódu ještě chybí údaje pro připojení k Supabase.');return;
+  }
+  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+  const {data:publicSettings,error:settingsError}=await db.from('site_settings').select('development_mode').eq('id',1).single();
+  if(!settingsError) developmentMode=!!publicSettings?.development_mode;
+  else console.warn('Nepodařilo se načíst vývojový režim:',settingsError.message);
+  const inviteFlow=/type=(invite|recovery)/.test(location.hash);
+  if(inviteFlow){
+    $('loginForm').hidden=true;
+    $('passwordForm').hidden=false;
+    $('authIntro').textContent='Vítejte! Nastavte si vlastní heslo pro svůj účet.';
+  }
+  const {data:{session},error:sessionError}=await db.auth.getSession();
+  if(sessionError){showAuth('Nepodařilo se ověřit přihlášení. Obnovte stránku.');return;}
+  if(session){
+    if(inviteFlow){
+      $('authView').hidden=false;
+      $('bookingApp').hidden=true;
+    }else{
+      showBooking(session.user);
+    }
+  }else{
+    showAuth(currentQrToken()?'Naskenoval/a jsi QR kód. Přihlas se a potom odešli žádost o check-in.':(inviteFlow?'Odkaz pro nastavení hesla není platný nebo vypršel. Požádejte administrátora o novou pozvánku.':''));
+  }
+  db.auth.onAuthStateChange((event,sessionNow)=>{
+    if(event==='SIGNED_OUT'){currentUser=null;showAuth();}
+    else if(event==='SIGNED_IN' && sessionNow && !inviteFlow){showBooking(sessionNow.user);}
+  });
+  setInterval(()=>{if(currentUser){loadBookings();if(currentUser.email?.toLowerCase()===ADMIN_EMAIL)loadAdminCheckins();}},30000);
+})();
