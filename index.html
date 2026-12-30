@@ -125,11 +125,13 @@
   }
 
   const $ = id => document.getElementById(id);
-  // Knihovna Supabase se může nenačíst (např. blokování CDN). Nesmí to shodit celý skript.
-  let supabase = null;
+
+  // Klient má odlišný název než globální knihovna window.supabase.
+  let supabaseClient = null;
   if (window.supabase && typeof window.supabase.createClient === 'function') {
-    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   }
+
   let currentUser = null, isAdmin = false, weekStart = mondayOf(new Date());
   let selectedDate = dateKey(new Date()), selectedTime = null, bookings = [];
   let maintenanceMode = false, developmentMode = false;
@@ -143,19 +145,21 @@
 
   async function checkAdmin(){
     try{
-      const {data,error}=await supabase.rpc('is_reservation_admin');
+      const {data,error}=await supabaseClient.rpc('is_reservation_admin');
       if(error) throw error;
       return data===true;
     }catch(e){console.warn('Ověření administrátora selhalo:',e.message);return false;}
   }
+
   async function loadSettings(){
-    const {data,error}=await supabase.from(TABLE_SETTINGS).select('maintenance_mode,development_mode').eq('id',1).maybeSingle();
+    const {data,error}=await supabaseClient.from(TABLE_SETTINGS).select('maintenance_mode,development_mode').eq('id',1).maybeSingle();
     if(error){console.warn('Nastavení webu se nepodařilo načíst:',error.message);return;}
     if(data){maintenanceMode=!!data.maintenance_mode;developmentMode=!!data.development_mode;}
     applyModes();
     $('maintenanceToggle').value=String(maintenanceMode);
     $('developmentToggle').value=String(developmentMode);
   }
+
   function applyModes(){
     const banner=$('alertBanner');
     banner.hidden=!(maintenanceMode||developmentMode);
@@ -163,6 +167,7 @@
     $('alertTitle').textContent=maintenanceMode&&developmentMode?'Systém je v údržbě a vývojovém režimu':maintenanceMode?'Rezervační systém je v údržbě':'Stránka je momentálně ve vývoji';
     $('alertDesc').textContent=maintenanceMode?'Přihlašování a rezervace mohou být dočasně omezené. Děkujeme za pochopení.':'Některé funkce se mohou měnit nebo nemusí být dostupné.';
   }
+
   async function showApp(user){
     currentUser=user;$('authView').hidden=true;$('appView').hidden=false;
     $('userLabel').textContent=user.email||'Přihlášený uživatel';
@@ -170,17 +175,21 @@
     await loadSettings();await loadBookings();renderDays();renderSlots();renderMyBookings();
     if(isAdmin) renderAllBookings();
   }
+
   function showAuth(message=''){
     currentUser=null;isAdmin=false;$('appView').hidden=true;$('authView').hidden=false;
     $('authMessage').textContent=message;
   }
+
   async function loadBookings(){
-    const {data,error}=await supabase.from(TABLE_BOOKINGS).select('*').gte(BOOKING_DATE_COLUMN,dateKey(weekStart)).lte(BOOKING_DATE_COLUMN,dateKey(new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+6)));
+    const {data,error}=await supabaseClient.from(TABLE_BOOKINGS).select('*').gte(BOOKING_DATE_COLUMN,dateKey(weekStart)).lte(BOOKING_DATE_COLUMN,dateKey(new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+6)));
     if(error){console.error(error);say('bookingMessage','Rezervace se nepodařilo načíst. Zkontrolujte názvy tabulky a sloupců v nastavení kódu: '+error.message,true);bookings=[];return;}
     bookings=data||[];
   }
+
   function activeBooking(b){return !['cancelled','canceled','rejected'].includes(String(b.status||'').toLowerCase());}
   function isTaken(date,time){return bookings.some(b=>b[BOOKING_DATE_COLUMN]===date&&String(b[BOOKING_TIME_COLUMN]||'').slice(0,5)===time&&activeBooking(b));}
+
   function renderDays(){
     const days=$('days');days.innerHTML='';
     $('weekLabel').textContent=weekStart.toLocaleDateString('cs-CZ',{day:'numeric',month:'long'})+' – '+new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+6).toLocaleDateString('cs-CZ',{day:'numeric',month:'long',year:'numeric'});
@@ -191,6 +200,7 @@
       b.addEventListener('click',()=>{selectedDate=key;selectedTime=null;renderDays();renderSlots();updateSelection();});days.appendChild(b);
     }
   }
+
   function renderSlots(){
     const host=$('slots');host.innerHTML='';
     const today=dateKey(new Date());
@@ -204,38 +214,44 @@
       host.appendChild(b);
     });
   }
+
   function updateSelection(){
     $('selection').innerHTML=selectedTime?'<strong>'+esc(fmtDate(selectedDate))+'</strong><br>'+esc(selectedTime):'Nejprve vyberte den a čas.';
     $('bookBtn').disabled=!selectedTime||maintenanceMode;
   }
+
   async function createBooking(){
     if(!currentUser||!selectedTime)return;
     $('bookBtn').disabled=true;say('bookingMessage','Ukládám rezervaci…');
     const payload={user_id:currentUser.id,[BOOKING_DATE_COLUMN]:selectedDate,[BOOKING_TIME_COLUMN]:selectedTime,status:'confirmed'};
-    const {error}=await supabase.from(TABLE_BOOKINGS).insert(payload);
+    const {error}=await supabaseClient.from(TABLE_BOOKINGS).insert(payload);
     if(error){say('bookingMessage','Rezervaci se nepodařilo uložit: '+error.message,true);$('bookBtn').disabled=false;return;}
     say('bookingMessage','Rezervace byla vytvořena.');selectedTime=null;
     await loadBookings();renderSlots();updateSelection();renderMyBookings();if(isAdmin)renderAllBookings();
   }
+
   function renderMyBookings(){
     const mine=bookings.filter(b=>b.user_id===currentUser?.id).sort((a,b)=>(a[BOOKING_DATE_COLUMN]+a[BOOKING_TIME_COLUMN]).localeCompare(b[BOOKING_DATE_COLUMN]+b[BOOKING_TIME_COLUMN]));
     $('myBookings').innerHTML=mine.length?mine.map(b=>`<div class="cart-item"><span><strong>${esc(fmtDate(b[BOOKING_DATE_COLUMN]))}</strong><br>${esc(String(b[BOOKING_TIME_COLUMN]||'').slice(0,5))} · <span class="status ${esc(b.status||'')}">${esc(b.status||'aktivní')}</span></span>${activeBooking(b)?`<button class="small" data-cancel="${esc(b.id)}">Zrušit</button>`:''}</div>`).join(''):'<p class="muted">Zatím nemáte žádné rezervace v aktuálně načteném týdnu.</p>';
     $('myBookings').querySelectorAll('[data-cancel]').forEach(btn=>btn.addEventListener('click',()=>cancelBooking(btn.dataset.cancel)));
   }
+
   async function cancelBooking(id){
     if(!confirm('Opravdu chcete rezervaci zrušit?'))return;
-    const {error}=await supabase.from(TABLE_BOOKINGS).update({status:'cancelled'}).eq('id',id).eq('user_id',currentUser.id);
+    const {error}=await supabaseClient.from(TABLE_BOOKINGS).update({status:'cancelled'}).eq('id',id).eq('user_id',currentUser.id);
     if(error){say('bookingMessage','Zrušení se nepodařilo: '+error.message,true);return;}
     say('bookingMessage','Rezervace byla zrušena.');await loadBookings();renderSlots();renderMyBookings();if(isAdmin)renderAllBookings();
   }
+
   async function renderAllBookings(){
-    const {data,error}=await supabase.from(TABLE_BOOKINGS).select('*').order(BOOKING_DATE_COLUMN,{ascending:true});
+    const {data,error}=await supabaseClient.from(TABLE_BOOKINGS).select('*').order(BOOKING_DATE_COLUMN,{ascending:true});
     if(error){$('allBookings').textContent='Načtení rezervací selhalo: '+error.message;return;}
     $('allBookings').innerHTML=(data||[]).length?(data||[]).map(b=>`<div class="cart-item"><span>${esc(b.user_id||'uživatel')} · <strong>${esc(b[BOOKING_DATE_COLUMN])}</strong> ${esc(String(b[BOOKING_TIME_COLUMN]||'').slice(0,5))} · ${esc(b.status||'aktivní')}</span></div>`).join(''):'<p class="muted">Žádné rezervace.</p>';
   }
+
   async function saveSettings(){
     const nextMaintenance=$('maintenanceToggle').value==='true',nextDevelopment=$('developmentToggle').value==='true';
-    const {data,error}=await supabase.from(TABLE_SETTINGS).update({maintenance_mode:nextMaintenance,development_mode:nextDevelopment}).eq('id',1).select('id');
+    const {data,error}=await supabaseClient.from(TABLE_SETTINGS).update({maintenance_mode:nextMaintenance,development_mode:nextDevelopment}).eq('id',1).select('id');
     if(error){say('adminMessage','Uložení selhalo: '+error.message,true);return;}
     if(!data||!data.length){say('adminMessage','Databáze nepotvrdila změnu. Zkontrolujte administrátorská oprávnění a RLS pravidla.',true);return;}
     maintenanceMode=nextMaintenance;developmentMode=nextDevelopment;applyModes();updateSelection();say('adminMessage','Nastavení bylo uloženo.');
@@ -245,7 +261,7 @@
   // Tím se zabrání klasickému odeslání formuláře a přidání otazníku do URL.
   window.handleLogin = async function(e){
     if(e) e.preventDefault();
-    if(!supabase){say('authMessage','Nepodařilo se načíst knihovnu Supabase. Zkontrolujte připojení k internetu a obnovte stránku.',true);return false;}
+    if(!supabaseClient){say('authMessage','Nepodařilo se načíst knihovnu Supabase. Zkontrolujte připojení k internetu a obnovte stránku.',true);return false;}
     const email=$('email').value.trim();
     const password=$('password').value;
     if(!email || !password){say('authMessage','Vyplňte e-mail i heslo.',true);return false;}
@@ -253,7 +269,7 @@
     if(button){button.disabled=true;button.textContent='Přihlašuji…';}
     say('authMessage','Přihlašuji…');
     try{
-      const {data,error}=await supabase.auth.signInWithPassword({email,password});
+      const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
       if(error){say('authMessage',error.message,true);return false;}
       await showApp(data.user);
       return false;
@@ -264,24 +280,26 @@
       if(button){button.disabled=false;button.textContent='Přihlásit se';}
     }
   };
+
   $('resetPassword').addEventListener('click',async()=>{
-    if(!supabase){say('authMessage','Knihovna Supabase se nenačetla. Obnovte stránku nebo zkontrolujte připojení.',true);return;}
+    if(!supabaseClient){say('authMessage','Knihovna Supabase se nenačetla. Obnovte stránku nebo zkontrolujte připojení.',true);return;}
     const email=$('email').value.trim();if(!email){say('authMessage','Nejprve vyplňte e-mail.',true);return;}
-    const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+    const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
     say('authMessage',error?error.message:'Pokud účet existuje, byl odeslán e-mail pro obnovu hesla.',!!error);
   });
-  $('logoutBtn').addEventListener('click',async()=>{if(supabase)await supabase.auth.signOut();showAuth();});
+
+  $('logoutBtn').addEventListener('click',async()=>{if(supabaseClient)await supabaseClient.auth.signOut();showAuth();});
   $('prevWeek').addEventListener('click',async()=>{weekStart.setDate(weekStart.getDate()-7);selectedDate=dateKey(weekStart);selectedTime=null;await loadBookings();renderDays();renderSlots();updateSelection();renderMyBookings();});
   $('nextWeek').addEventListener('click',async()=>{weekStart.setDate(weekStart.getDate()+7);selectedDate=dateKey(weekStart);selectedTime=null;await loadBookings();renderDays();renderSlots();updateSelection();renderMyBookings();});
   $('bookBtn').addEventListener('click',createBooking);
   $('saveSettings').addEventListener('click',saveSettings);
 
   (async()=>{
-    if(!supabase){showAuth('Nepodařilo se načíst knihovnu Supabase. Zkontrolujte připojení k internetu nebo blokování CDN a obnovte stránku.');return;}
-    const {data,error}=await supabase.auth.getSession();
+    if(!supabaseClient){showAuth('Nepodařilo se načíst knihovnu Supabase. Zkontrolujte připojení k internetu nebo blokování CDN a obnovte stránku.');return;}
+    const {data,error}=await supabaseClient.auth.getSession();
     if(error){showAuth(error.message);return;}
     if(data.session)await showApp(data.session.user);else showAuth();
-    supabase.auth.onAuthStateChange((_event,session)=>{if(session&&!currentUser)showApp(session.user);else if(!session&&currentUser)showAuth();});
+    supabaseClient.auth.onAuthStateChange((_event,session)=>{if(session&&!currentUser)showApp(session.user);else if(!session&&currentUser)showAuth();});
   })();
   </script>
 </body>
